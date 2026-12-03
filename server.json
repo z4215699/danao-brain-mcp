@@ -7,7 +7,7 @@
     "url": "https://github.com/z4215699/danao-brain-mcp",
     "source": "github"
   },
-  "version": "0.5.80",
+  "version": "0.5.81",
   "remotes": [
     {
       "type": "streamable-http",
