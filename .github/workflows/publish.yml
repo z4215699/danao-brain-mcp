@@ -19,4 +19,32 @@ jobs:
       - name: Login (github-oidc)
         run: ./mcp-publisher login github-oidc
       - name: Publish server.json
-        run: ./mcp-publisher publish server.json
+        # 幂等：同一版本号重复发布时注册表返回 400（cannot publish duplicate version）。
+        # 注册表里该版本的 name/remotes 与本地 server.json 一致则按成功处理；不一致说明改了内容没升版本号，仍然失败。
+        run: |
+          set +e
+          ./mcp-publisher publish server.json 2>&1 | tee publish.log
+          rc=${PIPESTATUS[0]}
+          [ "$rc" -eq 0 ] && exit 0
+          if grep -q "cannot publish duplicate version" publish.log; then
+          python3 - <<'PY'
+          import json, sys, urllib.parse, urllib.request
+          d = json.load(open('server.json', encoding='utf-8'))
+          name = urllib.parse.quote(d['name'], safe='')
+          url = 'https://registry.modelcontextprotocol.io/v0/servers/%s/versions/%s' % (name, d['version'])
+          with urllib.request.urlopen(url, timeout=20) as r:
+              remote = json.load(r).get('server', {})
+          same = remote.get('name') == d.get('name') and remote.get('remotes') == d.get('remotes')
+          print('registry remotes:', remote.get('remotes'))
+          print('local    remotes:', d.get('remotes'))
+          sys.exit(0 if same else 1)
+          PY
+          ver_rc=$?
+          if [ "$ver_rc" -eq 0 ]; then
+            echo "该版本已发布过，注册表条目与本地 server.json 一致，按成功处理"
+            exit 0
+          fi
+          echo "该版本号已存在，但注册表条目与本地 server.json 不一致：改了内容要先升版本号"
+          exit 1
+          fi
+          exit "$rc"
