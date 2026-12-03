@@ -9,12 +9,14 @@ permissions:
 jobs:
   maintain:
     runs-on: ubuntu-latest
+    env:
+      DANAO_BASE: https://danao.tongyongsuanli.com   # 生产主域名；旧域名 tongqiansuanzhi.com 已停用（2026-11-18），换域名只改这一处
     steps:
       - uses: actions/checkout@v4
       - name: Read production version
         id: prod
         run: |
-          V=$(curl -sf -m 20 https://danao.tongqiansuanzhi.com/api/version | grep -oP '"version":"\K[^"]+' || echo "")
+          V=$(curl -sf -m 20 ${{ env.DANAO_BASE }}/api/version | grep -oP '"version":"\K[^"]+' || echo "")
           echo "prod=$V" >> "$GITHUB_OUTPUT"
           [ -n "$V" ] || { echo "danao /api/version 不可达"; exit 1; }
       - name: Sync server.json version if drifted
@@ -42,7 +44,7 @@ jobs:
           ./mcp-publisher publish server.json
       - name: Health checks (livez / agent-card / registry entry)
         run: |
-          curl -sf -m 20 https://danao.tongqiansuanzhi.com/livez > /dev/null || { echo "livez DOWN"; exit 1; }
-          curl -sf -m 20 https://danao.tongqiansuanzhi.com/.well-known/agent-card.json | grep -q '"name":"danao-brain"' || { echo "agent-card 异常"; exit 1; }
+          curl -sf -m 20 ${{ env.DANAO_BASE }}/livez > /dev/null || { echo "livez DOWN"; exit 1; }
+          curl -sf -m 20 ${{ env.DANAO_BASE }}/.well-known/agent-card.json | grep -q '"name":"danao-brain"' || { echo "agent-card 异常"; exit 1; }
           curl -sf -m 20 "https://registry.modelcontextprotocol.io/v0/servers?search=danao" | grep -q "io.github.z4215699/danao-brain" || { echo "registry 条目缺失"; exit 1; }
           echo "OK: livez / agent-card / registry entry 全绿"
